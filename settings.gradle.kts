@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Gemma GGUF"
+rootProject.name = "ForgeAPK Studio"
 
 include(":app")

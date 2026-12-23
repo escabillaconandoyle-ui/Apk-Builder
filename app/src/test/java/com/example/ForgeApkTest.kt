@@ -1,0 +1,64 @@
+package com.example
+
+import com.example.data.ForgeConfig
+import com.example.data.ForgeProjectGenerator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
+
+class ForgeApkTest {
+
+    @Test
+    fun `default config matches ForgeAPK Studio readme exactly`() {
+        val cfg = ForgeConfig()
+        assertEquals("com.forgeapk.webapp-v1.0.0-debug-apk", cfg.artifactName)
+        assertEquals("com.forgeapk.webapp-v1.0.0-android-apk-project.zip", cfg.zipFileName)
+        assertEquals(
+            "keytool -genkey -v -keystore release.jks -alias release-key -keyalg RSA -keysize 2048 -validity 9125 -dname \"O=ForgeAPK Builder\"",
+            cfg.keytoolCommand
+        )
+        val readme = ForgeProjectGenerator.generateReadme(cfg)
+        assertTrue(readme.contains("# My Web App (com.forgeapk.webapp)"))
+        assertTrue(readme.contains("Generated with **ForgeAPK Studio**."))
+        assertTrue(readme.contains("Build Android APK -> Run workflow"))
+        assertTrue(readme.contains("com.forgeapk.webapp-v1.0.0-debug-apk"))
+    }
+
+    @Test
+    fun `validation rejects bad package names and urls`() {
+        assertNotNull(ForgeProjectGenerator.validate(ForgeConfig(packageName = "BadName")))
+        assertNotNull(ForgeProjectGenerator.validate(ForgeConfig(targetUrl = "ftp://bad")))
+        assertNotNull(ForgeProjectGenerator.validate(ForgeConfig(appName = "")))
+        assertNull(ForgeProjectGenerator.validate(ForgeConfig()))
+    }
+
+    @Test
+    fun `zip builder outputs complete android project and matching workflow artifact`() {
+        val cfg = ForgeConfig(
+            appName = "My Web App",
+            packageName = "com.forgeapk.webapp",
+            versionName = "1.0.0",
+            targetUrl = "https://example.com",
+            permCamera = true
+        )
+        val zipBytes = ForgeProjectGenerator.buildZipBytes(cfg)
+        val entries = mutableMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var e = zis.nextEntry
+            while (e != null) {
+                entries[e.name] = zis.readBytes().toString(Charsets.UTF_8)
+                e = zis.nextEntry
+            }
+        }
+        assertTrue(entries.containsKey("README.md"))
+        assertTrue(entries.containsKey(".github/workflows/build-apk.yml"))
+        assertTrue(entries.containsKey("app/build.gradle.kts"))
+        assertTrue(entries.containsKey("app/src/main/java/com/forgeapk/webapp/MainActivity.kt"))
+        assertTrue(entries.getValue(".github/workflows/build-apk.yml").contains("com.forgeapk.webapp-v1.0.0-debug-apk"))
+        assertTrue(entries.getValue("app/src/main/AndroidManifest.xml").contains("android.permission.CAMERA"))
+    }
+}

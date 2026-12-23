@@ -1,6 +1,6 @@
 {
-  "name": "Gemma GGUF",
-  "description": "Mobile coder and tuning workbench for GGUF quantization and Gemma 4 E2B inference and fine-tuning on Android.",
+  "name": "ForgeAPK Studio",
+  "description": "Android APK project forger that exports ready-to-build Gradle projects with GitHub Actions cloud APK workflow and keytool release signing.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

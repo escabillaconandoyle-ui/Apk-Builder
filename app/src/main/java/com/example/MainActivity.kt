@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -52,13 +50,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.firebase.configureAppCheck
-import com.example.ui.MainDestination
-import com.example.ui.TunerViewModel
-import com.example.ui.screens.AiCoderScreen
-import com.example.ui.screens.CoderScriptsScreen
-import com.example.ui.screens.DownloadManagerScreen
-import com.example.ui.screens.TuneScreen
+import com.example.ui.ForgeTab
+import com.example.ui.ForgeViewModel
+import com.example.ui.screens.ExportsTabScreen
+import com.example.ui.screens.FilesTabScreen
+import com.example.ui.screens.ForgeTabScreen
 import com.example.ui.theme.CyanContainer
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.GemmaGgufTheme
@@ -71,9 +67,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Configure Firebase App Check with launch intent before any UI or ViewModels.
-        configureAppCheck(this, intent)
-
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(ObsidianBg.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(SlateSurface.toArgb())
@@ -85,70 +78,41 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    GemmaGgufStudioApp()
+                    ForgeApkStudioApp()
                 }
             }
         }
     }
 }
 
-private data class NavItemSpec(
-    val destination: MainDestination,
+private data class ForgeNavItem(
+    val tab: ForgeTab,
     val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String
 )
 
-private val StudioNavItems = listOf(
-    NavItemSpec(
-        destination = MainDestination.TUNE,
-        labelRes = R.string.nav_tune,
-        selectedIcon = Icons.Filled.Tune,
-        unselectedIcon = Icons.Outlined.Tune,
-        testTag = "nav_tune_tab"
-    ),
-    NavItemSpec(
-        destination = MainDestination.CODE,
-        labelRes = R.string.nav_code,
-        selectedIcon = Icons.Filled.Code,
-        unselectedIcon = Icons.Outlined.Code,
-        testTag = "nav_code_tab"
-    ),
-    NavItemSpec(
-        destination = MainDestination.DOWNLOADS,
-        labelRes = R.string.nav_downloads,
-        selectedIcon = Icons.Filled.Download,
-        unselectedIcon = Icons.Outlined.Download,
-        testTag = "nav_downloads_tab"
-    ),
-    NavItemSpec(
-        destination = MainDestination.AI_CODER,
-        labelRes = R.string.nav_ai,
-        selectedIcon = Icons.Filled.AutoAwesome,
-        unselectedIcon = Icons.Outlined.AutoAwesome,
-        testTag = "nav_ai_tab"
-    )
+private val NavItems = listOf(
+    ForgeNavItem(ForgeTab.FORGE, R.string.nav_forge, Icons.Filled.Build, Icons.Outlined.Build, "nav_forge_tab"),
+    ForgeNavItem(ForgeTab.FILES, R.string.nav_files, Icons.Filled.Code, Icons.Outlined.Code, "nav_files_tab"),
+    ForgeNavItem(ForgeTab.EXPORTS, R.string.nav_exports, Icons.Filled.FolderZip, Icons.Outlined.FolderZip, "nav_exports_tab")
 )
 
 @Composable
-fun GemmaGgufStudioApp(
-    viewModel: TunerViewModel = viewModel()
+fun ForgeApkStudioApp(
+    viewModel: ForgeViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
 
-    val showMessage: (String) -> Unit = { message ->
-        coroutineScope.launch {
-            snackbarHostState.showSnackbar(message)
-        }
+    val showMessage: (String) -> Unit = { msg ->
+        scope.launch { snackbarHostState.showSnackbar(msg) }
     }
 
-    if (uiState.activeTab != MainDestination.TUNE) {
-        BackHandler {
-            viewModel.selectTab(MainDestination.TUNE)
-        }
+    if (uiState.activeTab != ForgeTab.FORGE) {
+        BackHandler { viewModel.selectTab(ForgeTab.FORGE) }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -164,19 +128,19 @@ fun GemmaGgufStudioApp(
                         containerColor = SlateSurface,
                         modifier = Modifier.navigationBarsPadding()
                     ) {
-                        StudioNavItems.forEach { item ->
-                            val selected = uiState.activeTab == item.destination
+                        NavItems.forEach { item ->
+                            val selected = uiState.activeTab == item.tab
                             val label = stringResource(item.labelRes)
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { viewModel.selectTab(item.destination) },
+                                onClick = { viewModel.selectTab(item.tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                         contentDescription = label
                                     )
                                 },
-                                label = { Text(label) },
+                                label = { Text(label, maxLines = 1) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = ElectricCyan,
                                     selectedTextColor = ElectricCyan,
@@ -203,19 +167,19 @@ fun GemmaGgufStudioApp(
                             .fillMaxHeight()
                             .statusBarsPadding()
                     ) {
-                        StudioNavItems.forEach { item ->
-                            val selected = uiState.activeTab == item.destination
+                        NavItems.forEach { item ->
+                            val selected = uiState.activeTab == item.tab
                             val label = stringResource(item.labelRes)
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { viewModel.selectTab(item.destination) },
+                                onClick = { viewModel.selectTab(item.tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                         contentDescription = label
                                     )
                                 },
-                                label = { Text(label) },
+                                label = { Text(label, maxLines = 1) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = ElectricCyan,
                                     selectedTextColor = ElectricCyan,
@@ -241,26 +205,9 @@ fun GemmaGgufStudioApp(
                             .widthIn(max = 860.dp)
                     ) {
                         when (uiState.activeTab) {
-                            MainDestination.TUNE -> TuneScreen(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                onOpenCodeScreen = { viewModel.selectTab(MainDestination.CODE) }
-                            )
-                            MainDestination.CODE -> CoderScriptsScreen(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                onShowMessage = showMessage
-                            )
-                            MainDestination.DOWNLOADS -> DownloadManagerScreen(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                onShowMessage = showMessage
-                            )
-                            MainDestination.AI_CODER -> AiCoderScreen(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                onShowMessage = showMessage
-                            )
+                            ForgeTab.FORGE -> ForgeTabScreen(uiState, viewModel, showMessage)
+                            ForgeTab.FILES -> FilesTabScreen(uiState, viewModel, showMessage)
+                            ForgeTab.EXPORTS -> ExportsTabScreen(uiState, viewModel, showMessage)
                         }
                     }
                 }
