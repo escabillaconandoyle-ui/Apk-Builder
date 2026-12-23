@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Gemma GGUF</string>
+    <string name="nav_tune">Tuner</string>
+    <string name="nav_code">Coder</string>
+    <string name="nav_downloads">Models</string>
+    <string name="nav_ai">AI Assist</string>
+    <string name="action_copy_code">Copy Code</string>
+    <string name="action_share_script">Share</string>
+    <string name="action_ask_ai">Tune with AI</string>
+    <string name="msg_copied_clipboard">Copied script to clipboard</string>
+    <string name="msg_copied_path">Copied internal storage path</string>
+    <string name="ai_placeholder_hint">Ask in English or Taglish about GGUF, Termux, QLoRA, or Gemma 4 E2B…</string>
+    <string name="ai_empty_title">Gemma 4 E2B &amp; GGUF AI Coder</string>
+    <string name="ai_empty_subtitle">Generate custom Termux build scripts, fix Android OOM errors, tune quantization flags, or write QLoRA fine-tuning code.</string>
+    <string name="download_url_hint">https://huggingface.co/owner/repo/resolve/main/model.gguf</string>
+</resources>
