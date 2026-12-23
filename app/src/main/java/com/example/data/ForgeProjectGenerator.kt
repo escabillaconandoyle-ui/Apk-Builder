@@ -86,9 +86,9 @@ Generated with **ForgeAPK Studio**.
 2. Open the **Actions** tab on GitHub and click **Build Android APK -> Run workflow**.
 3. Once finished (about 2 minutes), download **${config.artifactName}** to get your installable `.apk` file.
 
-## Option 2: Build locally with Android Studio or Terminal
-1. Open this folder in **Android Studio** (or install JDK 17 + Android SDK).
-2. Run `gradle assembleDebug` (or **Build -> Build Bundle(s) / APK(s) -> Build APK(s)** in Android Studio).
+## Option 2: Build offline in Code On The Go, Android Studio, or Terminal
+1. Extract this ZIP and open the folder in **Code On The Go** (offline on your phone) or **Android Studio** (JDK 21 + Android SDK).
+2. In **Code On The Go**, press **Sync**, then press **Play** (pre-configured for AGP 9.3.1, Gradle 9.6.1, compileSdk 36). Or run `gradle assembleDebug` in Terminal.
 3. Your APK will be at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Release Signing Command
@@ -159,9 +159,19 @@ ${config.keytoolCommand}
             ForgeProjectFile(
                 path = "build.gradle.kts",
                 content = """
+                    buildscript {
+                        repositories {
+                            google()
+                            mavenCentral()
+                        }
+                        dependencies {
+                            classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.21")
+                        }
+                    }
+
                     plugins {
-                        id("com.android.application") version "8.7.3" apply false
-                        id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+                        id("com.android.application") version "9.3.1" apply false
+                        id("com.android.library") version "9.3.1" apply false
                     }
                 """.trimIndent()
             ),
@@ -192,12 +202,11 @@ ${config.keytoolCommand}
                 content = """
                     plugins {
                         id("com.android.application")
-                        id("org.jetbrains.kotlin.android")
                     }
 
                     android {
                         namespace = "$pkg"
-                        compileSdk = 35
+                        compileSdk = 36
 
                         defaultConfig {
                             applicationId = "$pkg"
@@ -221,15 +230,15 @@ ${config.keytoolCommand}
                             sourceCompatibility = JavaVersion.VERSION_17
                             targetCompatibility = JavaVersion.VERSION_17
                         }
-
-                        kotlinOptions {
-                            jvmTarget = "17"
-                        }
                     }
 
                     dependencies {
-                        implementation("androidx.core:core-ktx:1.15.0")
-                        implementation("androidx.activity:activity-ktx:1.9.3")
+                        implementation("androidx.core:core-ktx:1.13.1")
+                        implementation("androidx.appcompat:appcompat:1.7.0")
+                        implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+                        implementation("androidx.webkit:webkit:1.12.1")
+                        implementation("androidx.drawerlayout:drawerlayout:1.1.1")
+                        implementation("androidx.customview:customview:1.1.0")
                     }
                 """.trimIndent()
             ),
@@ -359,22 +368,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          java-version: '21'
 
       - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses >/dev/null || true
+        run: |
+          SDK_ROOT="${'$'}{ANDROID_HOME:-${'$'}{ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${'$'}SDK_ROOT" >> "${'$'}GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${'$'}SDK_ROOT" >> "${'$'}GITHUB_ENV"
+          SDKMANAGER="${'$'}(command -v sdkmanager || find "${'$'}SDK_ROOT/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          if [ -n "${'$'}SDKMANAGER" ]; then
+            yes | "${'$'}SDKMANAGER" --licenses >/dev/null || true
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: '9.6.1'
 
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --no-daemon

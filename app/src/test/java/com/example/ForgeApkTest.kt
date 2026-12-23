@@ -60,5 +60,14 @@ class ForgeApkTest {
         assertTrue(entries.containsKey("app/src/main/java/com/forgeapk/webapp/MainActivity.kt"))
         assertTrue(entries.getValue(".github/workflows/build-apk.yml").contains("com.forgeapk.webapp-v1.0.0-debug-apk"))
         assertTrue(entries.getValue("app/src/main/AndroidManifest.xml").contains("android.permission.CAMERA"))
+        val rootGradle = entries.getValue("build.gradle.kts")
+        assertTrue(rootGradle.contains("version \"9.3.1\""))
+        assertTrue(rootGradle.contains("kotlin-gradle-plugin:2.3.21"))
+        val appGradle = entries.getValue("app/build.gradle.kts")
+        assertTrue(appGradle.contains("compileSdk = 36"))
+        assertTrue(appGradle.contains("androidx.drawerlayout:drawerlayout:1.1.1"))
+        assertTrue(appGradle.contains("androidx.customview:customview:1.1.0"))
+        assertTrue(!appGradle.contains("org.jetbrains.kotlin.android"))
+        assertTrue(!appGradle.contains("kotlinOptions"))
     }
 }

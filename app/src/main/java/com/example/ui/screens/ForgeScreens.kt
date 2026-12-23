@@ -137,7 +137,7 @@ fun ForgeTabScreen(
                     color = TextPrimary
                 )
                 Text(
-                    text = "Build an Android Web App project ZIP ready for GitHub Actions cloud APK compilation.",
+                    text = "Generate an offline-ready Android project ZIP pre-configured for Code On The Go (AGP 9.3.1, compileSdk 36).",
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextSecondary
                 )
@@ -578,12 +578,12 @@ fun ExportsTabScreen(
 
         item {
             ForgeCard(
-                title = "Option 2: Local (Android Studio)",
-                subtitle = "JDK 17 + Android SDK",
+                title = "Option 2: Offline (Code On The Go / Studio)",
+                subtitle = "AGP 9.3.1 · Gradle 9.6.1 · compileSdk 36",
                 icon = Icons.Filled.Description
             ) {
-                GuideStep("1. Open this folder in Android Studio.")
-                GuideStep("2. Run gradle assembleDebug (or Build -> Build APK(s)).")
+                GuideStep("1. Extract this ZIP and open the folder in Code On The Go (or Android Studio).")
+                GuideStep("2. Tap Sync, then Play (or run gradle assembleDebug in Terminal).")
                 GuideStep("3. Your APK will be at app/build/outputs/apk/debug/app-debug.apk.")
             }
         }
