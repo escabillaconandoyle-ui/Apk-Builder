@@ -70,4 +70,53 @@ class ForgeApkTest {
         assertTrue(!appGradle.contains("org.jetbrains.kotlin.android"))
         assertTrue(!appGradle.contains("kotlinOptions"))
     }
+
+    @Test
+    fun `custom folder routes index html and MainActivity java cleanly without duplicate kt`() {
+        val cfg = ForgeConfig(
+            appName = "My Local App",
+            packageName = "com.forgeapk.webapp",
+            targetUrl = "",
+            useCustomFolder = true,
+            customFolderName = "MySite",
+            customFiles = listOf(
+                com.example.data.CustomUserFile("index.html", "<h1>Hello</h1>".toByteArray()),
+                com.example.data.CustomUserFile("css/style.css", "body{}".toByteArray()),
+                com.example.data.CustomUserFile("img/logo.png", byteArrayOf(1, 2, 3, 4), isBinary = true),
+                com.example.data.CustomUserFile("MainActivity.java", "class MainActivity {}".toByteArray())
+            )
+        )
+        assertNull(ForgeProjectGenerator.validate(cfg))
+        val zipBytes = ForgeProjectGenerator.buildZipBytes(cfg)
+        val entries = mutableMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var e = zis.nextEntry
+            while (e != null) {
+                entries[e.name] = zis.readBytes()
+                e = zis.nextEntry
+            }
+        }
+        assertTrue(entries.containsKey("app/src/main/assets/index.html"))
+        assertTrue(entries.containsKey("app/src/main/assets/css/style.css"))
+        assertTrue(entries.containsKey("app/src/main/assets/img/logo.png"))
+        assertTrue(entries.containsKey("app/src/main/java/com/forgeapk/webapp/MainActivity.java"))
+        assertTrue(!entries.containsKey("app/src/main/java/com/forgeapk/webapp/MainActivity.kt"))
+    }
+
+    @Test
+    fun `custom folder with only index html auto loads local asset in generated MainActivity`() {
+        val cfg = ForgeConfig(
+            useCustomFolder = true,
+            targetUrl = "",
+            customFolderName = "OfflineHtml",
+            customFiles = listOf(
+                com.example.data.CustomUserFile("index.html", "<h1>Offline</h1>".toByteArray())
+            )
+        )
+        assertNull(ForgeProjectGenerator.validate(cfg))
+        val files = ForgeProjectGenerator.generateFiles(cfg)
+        val kt = files.first { it.path.endsWith("MainActivity.kt") }.content
+        assertTrue(kt.contains("file:///android_asset/index.html"))
+        assertTrue(kt.contains("allowFileAccess = true"))
+    }
 }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.SaveAs
@@ -109,6 +110,14 @@ fun ForgeTabScreen(
         }
     }
 
+    val folderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.importFolder(treeUri)
+        }
+    }
+
     val shareZip: (String) -> Unit = { fileName ->
         val shareUri = viewModel.getShareUri(fileName)
         if (shareUri != null) {
@@ -141,6 +150,146 @@ fun ForgeTabScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextSecondary
                 )
+            }
+        }
+
+        item {
+            ForgeCard(
+                title = "Source (URL or Folder)",
+                subtitle = "Choose a Website URL or your personal offline folder",
+                icon = Icons.Filled.FolderOpen
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !cfg.useCustomFolder,
+                        onClick = { viewModel.setUseCustomFolder(false) },
+                        label = { Text("Website URL", style = MaterialTheme.typography.labelLarge) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = CyanContainer,
+                            selectedLabelColor = ElectricCyan
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("mode_website_url_chip")
+                    )
+                    FilterChip(
+                        selected = cfg.useCustomFolder,
+                        onClick = { viewModel.setUseCustomFolder(true) },
+                        label = { Text("Use Folder", style = MaterialTheme.typography.labelLarge) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = CyanContainer,
+                            selectedLabelColor = ElectricCyan
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("mode_use_folder_chip")
+                    )
+                }
+                if (!cfg.useCustomFolder) {
+                    ForgeTextField(
+                        label = "Website URL",
+                        value = cfg.targetUrl,
+                        placeholder = "https://example.com",
+                        onValueChange = viewModel::updateTargetUrl,
+                        keyboardType = KeyboardType.Uri,
+                        testTag = "forge_url_input"
+                    )
+                } else {
+                    Surface(
+                        color = SlateSurfaceHigh,
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, SlateOutline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Personal Folder (Offline Files)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "index.html & assets -> app/src/main/assets/\nMainActivity.java / .kt -> app/src/main/java/${cfg.safePackage.replace('.', '/')}/",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = TextSecondary
+                            )
+                            if (cfg.customFiles.isNotEmpty()) {
+                                val hasHtml = cfg.customFiles.any { it.fileName.endsWith(".html", ignoreCase = true) }
+                                val hasJava = cfg.customFiles.any { it.fileName == "MainActivity.java" }
+                                val hasKt = cfg.customFiles.any { it.fileName == "MainActivity.kt" }
+                                val tags = buildList {
+                                    add("${cfg.customFiles.size} file(s)")
+                                    if (hasHtml) add("HTML")
+                                    if (hasJava) add("MainActivity.java")
+                                    if (hasKt) add("MainActivity.kt")
+                                }.joinToString(" · ")
+                                Text(
+                                    text = "${cfg.customFolderName.ifBlank { "Selected folder" }} — $tags",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = EmeraldAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            uiState.folderNotice?.let { notice ->
+                                Text(
+                                    text = notice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CoralError
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = { folderLauncher.launch(null) },
+                                    enabled = !uiState.isImportingFolder,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("choose_folder_button")
+                                ) {
+                                    if (uiState.isImportingFolder) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = ObsidianBg
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Reading...")
+                                    } else {
+                                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(if (cfg.customFiles.isEmpty()) "Choose Folder" else "Change Folder")
+                                    }
+                                }
+                                if (cfg.customFiles.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = viewModel::clearCustomFolder,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("clear_folder_button")
+                                    ) {
+                                        Text("Clear")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -186,14 +335,6 @@ fun ForgeTabScreen(
                         testTag = "forge_version_code_input"
                     )
                 }
-                ForgeTextField(
-                    label = "Website URL",
-                    value = cfg.targetUrl,
-                    placeholder = "https://example.com",
-                    onValueChange = viewModel::updateTargetUrl,
-                    keyboardType = KeyboardType.Uri,
-                    testTag = "forge_url_input"
-                )
                 ForgeTextField(
                     label = "Signing Org (keytool O=)",
                     value = cfg.signingOrg,
@@ -517,15 +658,41 @@ fun FilesTabScreen(
 
         if (activeFile != null) {
             item {
-                ForgeCodeCard(
-                    code = activeFile.content,
-                    title = activeFile.path,
-                    onCopy = {
-                        clipboard.setText(AnnotatedString(activeFile.content))
-                        onShowMessage(copiedMsg)
-                    },
-                    showLineNumbers = true
-                )
+                if (activeFile.isBinary && activeFile.rawBytes != null) {
+                    Surface(
+                        color = SlateSurfaceHigh,
+                        shape = MaterialTheme.shapes.large,
+                        border = BorderStroke(1.dp, SlateOutline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = activeFile.path,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = ElectricCyan
+                            )
+                            Text(
+                                text = "Binary asset (${ForgeExportRepository.formatSize(activeFile.rawBytes.size.toLong())}) — packaged unchanged inside the ZIP.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                } else {
+                    ForgeCodeCard(
+                        code = activeFile.content,
+                        title = activeFile.path,
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(activeFile.content))
+                            onShowMessage(copiedMsg)
+                        },
+                        showLineNumbers = true
+                    )
+                }
             }
         }
 

@@ -5,12 +5,39 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+data class CustomUserFile(
+    val relativePath: String,
+    val bytes: ByteArray,
+    val isBinary: Boolean = false
+) {
+    val fileName: String
+        get() = relativePath.substringAfterLast('/')
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CustomUserFile) return false
+        return relativePath == other.relativePath &&
+            isBinary == other.isBinary &&
+            bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = relativePath.hashCode()
+        result = 31 * result + bytes.contentHashCode()
+        result = 31 * result + isBinary.hashCode()
+        return result
+    }
+}
+
 data class ForgeConfig(
     val appName: String = "My Web App",
     val packageName: String = "com.forgeapk.webapp",
     val versionName: String = "1.0.0",
     val versionCode: Int = 1,
     val targetUrl: String = "https://example.com",
+    val useCustomFolder: Boolean = false,
+    val customFolderName: String = "",
+    val customFiles: List<CustomUserFile> = emptyList(),
     val signingOrg: String = "ForgeAPK Builder",
     val enableJavaScript: Boolean = true,
     val enableZoomControls: Boolean = true,
@@ -43,8 +70,27 @@ data class ForgeConfig(
 
 data class ForgeProjectFile(
     val path: String,
-    val content: String
-)
+    val content: String,
+    val rawBytes: ByteArray? = null,
+    val isBinary: Boolean = false
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ForgeProjectFile) return false
+        return path == other.path &&
+            content == other.content &&
+            isBinary == other.isBinary &&
+            (rawBytes === other.rawBytes || (rawBytes != null && other.rawBytes != null && rawBytes.contentEquals(other.rawBytes)))
+    }
+
+    override fun hashCode(): Int {
+        var result = path.hashCode()
+        result = 31 * result + content.hashCode()
+        result = 31 * result + (rawBytes?.contentHashCode() ?: 0)
+        result = 31 * result + isBinary.hashCode()
+        return result
+    }
+}
 
 data class SavedForgeZip(
     val fileName: String,
@@ -66,9 +112,15 @@ object ForgeProjectGenerator {
             return "Package ID must be lowercase reverse-DNS (e.g. com.forgeapk.webapp)."
         }
         if (config.versionName.trim().isEmpty()) return "Enter a Version Name (e.g. 1.0.0)."
-        val url = config.targetUrl.trim()
-        if (url.isEmpty() || (!url.startsWith("https://") && !url.startsWith("http://"))) {
-            return "Enter a valid URL starting with https:// or http://."
+        if (config.useCustomFolder) {
+            if (config.customFiles.isEmpty()) {
+                return "Choose a folder containing your HTML or MainActivity files."
+            }
+        } else {
+            val url = config.targetUrl.trim()
+            if (url.isEmpty() || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+                return "Enter a valid URL starting with https:// or http://."
+            }
         }
         return null
     }
@@ -109,7 +161,27 @@ ${config.keytoolCommand}
             .replace(">", "&gt;")
             .replace("\"", "&quot;")
             .replace("'", "&apos;")
-        val safeUrl = config.targetUrl.trim().replace("\"", "\\\"")
+        val sanitizedCustom = if (config.useCustomFolder) {
+            config.customFiles.mapNotNull { file ->
+                sanitizeRelativePath(file.relativePath)?.let { safeRel -> file.copy(relativePath = safeRel) }
+            }
+        } else {
+            emptyList()
+        }
+        val customJavaActivity = sanitizedCustom.firstOrNull { it.fileName == "MainActivity.java" }
+        val customKotlinActivity = sanitizedCustom.firstOrNull { it.fileName == "MainActivity.kt" }
+        val customAssets = sanitizedCustom.filter {
+            it.fileName != "MainActivity.java" && it.fileName != "MainActivity.kt"
+        }
+        val entryHtml = customAssets.firstOrNull { it.relativePath.equals("index.html", ignoreCase = true) }
+            ?: customAssets.firstOrNull { it.fileName.endsWith(".html", ignoreCase = true) || it.fileName.endsWith(".htm", ignoreCase = true) }
+
+        val effectiveUrl = if (config.useCustomFolder && entryHtml != null) {
+            "file:///android_asset/${entryHtml.relativePath}"
+        } else {
+            config.targetUrl.trim()
+        }
+        val safeUrl = effectiveUrl.replace("\"", "\\\"")
 
         val perms = buildString {
             appendLine("    <uses-permission android:name=\"android.permission.INTERNET\" />")
@@ -290,10 +362,31 @@ $perms
                         </style>
                     </resources>
                 """.trimIndent()
-            ),
-            ForgeProjectFile(
-                path = "app/src/main/java/$pkgPath/MainActivity.kt",
-                content = """
+            )
+        )
+
+        when {
+            customJavaActivity != null -> {
+                files.add(
+                    ForgeProjectFile(
+                        path = "app/src/main/java/$pkgPath/MainActivity.java",
+                        content = customJavaActivity.bytes.toString(Charsets.UTF_8)
+                    )
+                )
+            }
+            customKotlinActivity != null -> {
+                files.add(
+                    ForgeProjectFile(
+                        path = "app/src/main/java/$pkgPath/MainActivity.kt",
+                        content = customKotlinActivity.bytes.toString(Charsets.UTF_8)
+                    )
+                )
+            }
+            else -> {
+                files.add(
+                    ForgeProjectFile(
+                        path = "app/src/main/java/$pkgPath/MainActivity.kt",
+                        content = """
 package $pkg
 
 import android.annotation.SuppressLint
@@ -316,6 +409,7 @@ class MainActivity : ComponentActivity() {
         webView = WebView(this).apply {
             settings.javaScriptEnabled = ${config.enableJavaScript}
             settings.domStorageEnabled = true
+            settings.allowFileAccess = ${config.useCustomFolder}
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             settings.builtInZoomControls = ${config.enableZoomControls}
@@ -345,9 +439,22 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 }
-                """.trimIndent()
+                        """.trimIndent()
+                    )
+                )
+            }
+        }
+
+        customAssets.forEach { asset ->
+            files.add(
+                ForgeProjectFile(
+                    path = "app/src/main/assets/${asset.relativePath}",
+                    content = if (asset.isBinary) "" else asset.bytes.toString(Charsets.UTF_8),
+                    rawBytes = if (asset.isBinary) asset.bytes else null,
+                    isBinary = asset.isBinary
+                )
             )
-        )
+        }
 
         if (config.includeGithubWorkflow) {
             files.add(
@@ -406,12 +513,20 @@ jobs:
         return files
     }
 
+    private fun sanitizeRelativePath(raw: String): String? {
+        val cleaned = raw.trim().replace('\\', '/').trimStart('/')
+        if (cleaned.isEmpty() || cleaned.contains("..")) return null
+        val segments = cleaned.split('/').filter { it.isNotEmpty() }
+        if (segments.isEmpty() || segments.any { it == "." || it == ".." }) return null
+        return segments.joinToString("/")
+    }
+
     fun buildZipBytes(config: ForgeConfig): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             generateFiles(config).forEach { file ->
                 zip.putNextEntry(ZipEntry(file.path))
-                zip.write(file.content.toByteArray(Charsets.UTF_8))
+                zip.write(file.rawBytes ?: file.content.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
         }

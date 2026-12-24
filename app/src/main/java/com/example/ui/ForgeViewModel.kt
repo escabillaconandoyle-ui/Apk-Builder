@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ForgeConfig
 import com.example.data.ForgeExportRepository
+import com.example.data.ForgeFolderImporter
 import com.example.data.ForgeProjectFile
 import com.example.data.ForgeProjectGenerator
 import com.example.data.SavedForgeZip
@@ -36,6 +37,8 @@ data class ForgeUiState(
     val activeTab: ForgeTab = ForgeTab.FORGE,
     val config: ForgeConfig = ForgeConfig(),
     val status: ForgeStatus = ForgeStatus.Idle,
+    val isImportingFolder: Boolean = false,
+    val folderNotice: String? = null,
     val generatedFiles: List<ForgeProjectFile> = ForgeProjectGenerator.generateFiles(ForgeConfig()),
     val selectedFilePath: String = "README.md",
     val savedZips: List<SavedForgeZip> = emptyList()
@@ -67,6 +70,58 @@ class ForgeViewModel(application: Application) : AndroidViewModel(application) {
         updateConfig { it.copy(versionCode = parsed.coerceIn(1, 99999)) }
     }
     fun updateTargetUrl(v: String) = updateConfig { it.copy(targetUrl = v) }
+    fun setUseCustomFolder(enabled: Boolean) = updateConfig { it.copy(useCustomFolder = enabled) }
+    fun clearCustomFolder() {
+        _uiState.update { it.copy(folderNotice = null) }
+        updateConfig { it.copy(customFolderName = "", customFiles = emptyList()) }
+    }
+    fun importFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isImportingFolder = true, folderNotice = null, status = ForgeStatus.Idle) }
+            try {
+                ForgeFolderImporter.importTree(getApplication(), treeUri).fold(
+                    onSuccess = { imported ->
+                        val notice = if (imported.skippedCount > 0) {
+                            "${imported.skippedCount} oversized/extra file(s) skipped."
+                        } else {
+                            null
+                        }
+                        _uiState.update { state ->
+                            val next = state.config.copy(
+                                useCustomFolder = true,
+                                customFolderName = imported.folderName,
+                                customFiles = imported.files
+                            )
+                            val files = ForgeProjectGenerator.generateFiles(next)
+                            val keepPath = if (files.any { it.path == state.selectedFilePath }) {
+                                state.selectedFilePath
+                            } else {
+                                "README.md"
+                            }
+                            state.copy(
+                                config = next,
+                                isImportingFolder = false,
+                                folderNotice = notice,
+                                generatedFiles = files,
+                                selectedFilePath = keepPath
+                            )
+                        }
+                    },
+                    onFailure = { e ->
+                        Log.e(TAG, "Folder import failed", e)
+                        _uiState.update {
+                            it.copy(
+                                isImportingFolder = false,
+                                status = ForgeStatus.Error(e.localizedMessage ?: "Could not read folder.")
+                            )
+                        }
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
     fun updateSigningOrg(v: String) = updateConfig { it.copy(signingOrg = v) }
     fun toggleJavaScript(v: Boolean) = updateConfig { it.copy(enableJavaScript = v) }
     fun toggleZoomControls(v: Boolean) = updateConfig { it.copy(enableZoomControls = v) }
